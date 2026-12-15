@@ -34,11 +34,76 @@ const MODES: Array<{ id: PayloadMode; label: string }> = [
   { id: 'text', label: 'Text' },
 ];
 
-const URL_EXAMPLES = [
-  { label: 'https://is.gd/61PEBL', value: 'https://is.gd/61PEBL' },
-  { label: 'http://is.gd/61PEBL', value: 'http://is.gd/61PEBL' },
-  { label: 'IS.GD/61PEBL', value: 'IS.GD/61PEBL' },
-];
+const TRACKING_PARAM_REGEX =
+  /^(utm_[a-z0-9_]+|fbclid|gclid|yclid|mc_cid|mc_eid|igshid|si|ref|source|usp|_ga|_gl)$/i;
+
+interface ExampleFormat {
+  label: string;
+  value: string;
+}
+
+function buildExampleFormats(rawInput: string): ExampleFormat[] {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return [];
+
+  // Strip protocol & leading slashes
+  let core = trimmed.replace(/^https?:\/\//i, '').replace(/^\/+/, '');
+  if (!core || !/[./:]/.test(core)) return [];
+  // Strip fragment (#...)
+  const hashIdx = core.indexOf('#');
+  if (hashIdx !== -1) core = core.slice(0, hashIdx);
+
+  // Separate query string and strip tracking params
+  const queryIdx = core.indexOf('?');
+  let pathPart = queryIdx !== -1 ? core.slice(0, queryIdx) : core;
+  const queryPart = queryIdx !== -1 ? core.slice(queryIdx + 1) : '';
+
+  // Strip www. and lowercase host portion only (preserve path case)
+  pathPart = pathPart.replace(/^www\./i, '');
+  const slashIdx = pathPart.indexOf('/');
+  if (slashIdx === -1) {
+    pathPart = pathPart.toLowerCase();
+  } else {
+    const host = pathPart.slice(0, slashIdx).toLowerCase();
+    const rest = pathPart.slice(slashIdx).replace(/\/+$/, '');
+    pathPart = `${host}${rest}`;
+  }
+
+  let keptQuery = '';
+  if (queryPart) {
+    const kept = queryPart
+      .split('&')
+      .filter((pair) => {
+        if (!pair) return false;
+        const key = pair.split('=')[0] ?? '';
+        return !TRACKING_PARAM_REGEX.test(key);
+      });
+    if (kept.length > 0) {
+      keptQuery = `?${kept.join('&')}`;
+    }
+  }
+
+  const cleanCore = `${pathPart}${keptQuery}`;
+  if (!cleanCore || !/[a-z0-9]/i.test(cleanCore) || !/[./:]/.test(cleanCore)) {
+    return [];
+  }
+
+  const candidates = [
+    `https://${cleanCore}`,
+    `http://${cleanCore}`,
+    cleanCore,
+    cleanCore.toUpperCase(),
+  ];
+
+  const seen = new Set<string>();
+  const formats: ExampleFormat[] = [];
+  for (const val of candidates) {
+    if (!val || seen.has(val)) continue;
+    seen.add(val);
+    formats.push({ label: val, value: val });
+  }
+  return formats;
+}
 
 export const PayloadEditor: React.FC<PayloadEditorProps> = ({
   mode,
@@ -58,6 +123,8 @@ export const PayloadEditor: React.FC<PayloadEditorProps> = ({
 }) => {
   const inputClass =
     'w-full rounded-lg border border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11] px-3.5 py-2.5 text-sm text-[#111214] dark:text-[#F4F4F2] placeholder:text-[#8E908B] focus:outline-none focus:ring-2 focus:ring-[#1E40AF] focus:border-transparent transition-shadow';
+
+  const exampleFormats = React.useMemo(() => buildExampleFormats(rawText), [rawText]);
 
   return (
     <div className="space-y-5">
@@ -109,30 +176,33 @@ export const PayloadEditor: React.FC<PayloadEditorProps> = ({
               type="text"
               value={rawText}
               onChange={(e) => onRawTextChange(e.target.value)}
-              placeholder="https://is.gd/61PEBL"
+              placeholder="Paste or type any link (e.g. https://is.gd/61PEBL)"
               autoComplete="off"
               spellCheck={false}
               className={`${inputClass} font-mono`}
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-[#62635E] dark:text-[#9A9CA2]">Sample formats:</span>
-            {URL_EXAMPLES.map((preset) => (
-              <button
-                key={preset.value}
-                type="button"
-                onClick={() => onRawTextChange(preset.value)}
-                className={`text-xs font-mono px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  rawText === preset.value
-                    ? 'border-[#111214] dark:border-[#F4F4F2] bg-[#111214] dark:bg-[#F4F4F2] text-white dark:text-[#111214]'
-                    : 'border-[#D8D8D4] dark:border-[#2C2F36] text-[#4A4B47] dark:text-[#C4C6CC] hover:border-[#9A9CA2]'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
+          {exampleFormats.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-[#62635E] dark:text-[#9A9CA2]">Example formats:</span>
+              {exampleFormats.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  title={preset.value}
+                  onClick={() => onRawTextChange(preset.value)}
+                  className={`max-w-[260px] truncate text-xs font-mono px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    rawText.trim() === preset.value
+                      ? 'border-[#111214] dark:border-[#F4F4F2] bg-[#111214] dark:bg-[#F4F4F2] text-white dark:text-[#111214]'
+                      : 'border-[#D8D8D4] dark:border-[#2C2F36] text-[#4A4B47] dark:text-[#C4C6CC] hover:border-[#9A9CA2]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {suggestions.length > 0 && (
             <div className="pt-3 border-t border-[#ECECE8] dark:border-[#24262D] space-y-2.5">

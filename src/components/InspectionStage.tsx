@@ -532,7 +532,7 @@ export const InspectionStage: React.FC<InspectionStageProps> = ({
             className="py-2 px-3 rounded-lg text-xs font-medium text-[#4A4B47] dark:text-[#C4C6CC] hover:bg-[#F2F2EF] dark:hover:bg-[#1D1F25] transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
           >
             <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Save Profile</span>
+            <span>Save Snapshot</span>
           </button>
         </div>
       </div>

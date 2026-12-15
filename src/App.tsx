@@ -26,9 +26,6 @@ import { PrintProofSheet } from './components/PrintProofSheet';
 import { CalibrationModal } from './components/CalibrationModal';
 
 const DEFAULT_PX_PER_MM = 96 / 25.4; // ~3.7795
-const STORAGE_CALIBRATION_KEY = 'microprint_qr_px_per_mm';
-const STORAGE_PROFILES_KEY = 'microprint_qr_saved_profiles';
-const STORAGE_THEME_KEY = 'microprint_qr_theme';
 
 interface SavedProfile {
   id: string;
@@ -53,29 +50,12 @@ const TARGET_PRESETS = [
 ];
 
 export default function App() {
-  const [dark, setDark] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_THEME_KEY) === 'dark';
-    } catch {
-      return false;
-    }
-  });
+  const [dark, setDark] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('inspector');
   const [calibrationOpen, setCalibrationOpen] = useState(false);
 
-  const [pxPerMm, setPxPerMm] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_CALIBRATION_KEY);
-      if (saved) {
-        const parsed = parseFloat(saved);
-        if (!Number.isNaN(parsed) && parsed >= 2.5 && parsed <= 6.5) return parsed;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return DEFAULT_PX_PER_MM;
-  });
+  const [pxPerMm, setPxPerMm] = useState<number>(DEFAULT_PX_PER_MM);
 
   // Payload states
   const [payloadMode, setPayloadMode] = useState<PayloadMode>('url');
@@ -110,15 +90,8 @@ export default function App() {
   const [style, setStyle] = useState<QrStyleConfig>(DEFAULT_STYLE_CONFIG);
   const [fileName, setFileName] = useState('');
 
-  // Saved profiles
-  const [profiles, setProfiles] = useState<SavedProfile[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_PROFILES_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Session-only snapshots (never persisted to storage or cookies)
+  const [profiles, setProfiles] = useState<SavedProfile[]>([]);
 
   // Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -135,28 +108,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    try {
-      localStorage.setItem(STORAGE_THEME_KEY, dark ? 'dark' : 'light');
-    } catch {
-      // ignore
-    }
   }, [dark]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_CALIBRATION_KEY, pxPerMm.toString());
-    } catch {
-      // ignore
-    }
-  }, [pxPerMm]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(profiles));
-    } catch {
-      // ignore
-    }
-  }, [profiles]);
 
   const effectivePayload = useMemo(() => {
     switch (payloadMode) {
@@ -282,7 +234,7 @@ export default function App() {
       fileName: customStem || undefined,
     };
     setProfiles((prev) => [next, ...prev].slice(0, 8));
-    showToast('Saved profile to library');
+    showToast('Saved snapshot for this session');
   };
 
   const handleLoadProfile = (profile: SavedProfile) => {
@@ -537,11 +489,11 @@ export default function App() {
                 onFileNameChange={setFileName}
               />
 
-              {/* Saved Profiles Strip */}
+              {/* Session Snapshots Strip */}
               <div className="bg-white dark:bg-[#14161B] rounded-xl border border-[#E3E3DF] dark:border-[#24262D] p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-semibold text-[#111214] dark:text-[#F4F4F2]">
-                    Saved Print Profiles
+                    Session Snapshots
                   </h2>
                   <span className="text-xs font-mono text-[#62635E] dark:text-[#9A9CA2] tabular-nums">
                     {profiles.length} / 8
@@ -550,7 +502,7 @@ export default function App() {
 
                 {profiles.length === 0 ? (
                   <p className="text-xs text-[#62635E] dark:text-[#9A9CA2]">
-                    Save configurations to compare sizes or switch quickly between CV and card layouts.
+                    Save temporary snapshots to compare sizes while you work. No cookies or settings are saved after you close this page.
                   </p>
                 ) : (
                   <ul className="divide-y divide-[#ECECE8] dark:divide-[#24262D]">
