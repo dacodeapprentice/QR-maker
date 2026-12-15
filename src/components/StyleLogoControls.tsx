@@ -499,7 +499,7 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
                   type="text"
                   value={iconQuery}
                   onChange={(e) => setIconQuery(e.target.value)}
-                  placeholder={`Search ${PRESET_LOGO_ICONS.length} official logos (LinkedIn, GitHub, Figma...)`}
+                  placeholder={`Search ${PRESET_LOGO_ICONS.length} official logos (Itch.io, Steam, LinkedIn...)`}
                   aria-label="Search website logos"
                   className="w-full rounded-lg border border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11] pl-8 pr-8 py-1.5 text-xs text-[#111214] dark:text-[#F4F4F2] placeholder:text-[#8E908B] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
                 />
@@ -567,11 +567,14 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
                   const active = style.logo.iconId === icon.id;
                   const showBrandColor =
                     style.logo.iconUseBrandColor !== false && Boolean(icon.brandHex);
-                  const isBrightYellow =
+                  const isBrightBrand =
                     icon.brandHex === '#FFFC00' ||
                     icon.brandHex === '#FFDD00' ||
                     icon.brandHex === '#FFD21E' ||
-                    icon.brandHex === '#F5C518';
+                    icon.brandHex === '#F5C518' ||
+                    icon.brandHex === '#CCFF00' ||
+                    icon.brandHex === '#00FFDA' ||
+                    icon.brandHex === '#53FC19';
                   return (
                     <button
                       key={icon.id}
@@ -595,8 +598,8 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
                             className="w-4 h-4 shrink-0"
                             viewBox={icon.viewBox}
                             fill={showBrandColor ? icon.brandHex : 'currentColor'}
-                            stroke={showBrandColor && isBrightYellow ? '#111214' : 'none'}
-                            strokeWidth={showBrandColor && isBrightYellow ? 0.9 : 0}
+                            stroke={showBrandColor && isBrightBrand ? '#111214' : 'none'}
+                            strokeWidth={showBrandColor && isBrightBrand ? 0.9 : 0}
                             strokeLinejoin="round"
                             aria-hidden="true"
                           >
