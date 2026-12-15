@@ -42,6 +42,7 @@ interface SavedProfile {
   bgColor: string;
   transparentBg: boolean;
   style?: QrStyleConfig;
+  fileName?: string;
 }
 
 const TARGET_PRESETS = [
@@ -107,6 +108,7 @@ export default function App() {
   const [bgColor, setBgColor] = useState('#FFFFFF');
   const [transparentBg, setTransparentBg] = useState(false);
   const [style, setStyle] = useState<QrStyleConfig>(DEFAULT_STYLE_CONFIG);
+  const [fileName, setFileName] = useState('');
 
   // Saved profiles
   const [profiles, setProfiles] = useState<SavedProfile[]>(() => {
@@ -207,11 +209,26 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  const sanitizeFileStem = (raw: string): string => {
+    return raw
+      .trim()
+      .replace(/\.(svg|png)$/i, '')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')
+      .replace(/^\.+|\.+$/g, '')
+      .trim();
+  };
+
+  const defaultFileStem = result.ok
+    ? `microprint-qr-v${result.metrics.version}-${printSizeMm}mm`
+    : `microprint-qr-${printSizeMm}mm`;
+
   const handleDownloadSvg = () => {
     if (!result.ok) return;
+    const stem = sanitizeFileStem(fileName) || defaultFileStem;
+    const outName = `${stem}.svg`;
     const blob = new Blob([result.svgExportMarkup], { type: 'image/svg+xml;charset=utf-8' });
-    triggerDownload(blob, `microprint-qr-v${result.metrics.version}-${printSizeMm}mm.svg`);
-    showToast(`Exported ${printSizeMm} mm vector SVG`);
+    triggerDownload(blob, outName);
+    showToast(`Exported ${outName}`);
   };
 
   const handleDownloadPng = async (resMode: PngResolutionMode) => {
@@ -220,10 +237,14 @@ export default function App() {
       resMode === '1200px'
         ? 1200
         : Math.max(256, Math.round((printSizeMm / 25.4) * (resMode === '300dpi' ? 300 : 600)));
+    const customStem = sanitizeFileStem(fileName);
+    const outName = customStem
+      ? `${customStem}.png`
+      : `microprint-qr-v${result.metrics.version}-${px}px.png`;
     try {
       const blob = await renderQrToPngBlob(result.matrix, config, px);
-      triggerDownload(blob, `microprint-qr-v${result.metrics.version}-${px}px.png`);
-      showToast(`Exported ${px}×${px} px PNG`);
+      triggerDownload(blob, outName);
+      showToast(`Exported ${outName} (${px}×${px} px)`);
     } catch {
       showToast('Unable to rasterize PNG');
     }
@@ -241,11 +262,14 @@ export default function App() {
 
   const handleSaveProfile = () => {
     if (!result.ok) return;
+    const customStem = sanitizeFileStem(fileName);
     const shortName =
-      effectivePayload.trim().replace(/^https?:\/\//i, '').slice(0, 22) || 'QR Profile';
+      customStem ||
+      effectivePayload.trim().replace(/^https?:\/\//i, '').slice(0, 22) ||
+      'QR Profile';
     const next: SavedProfile = {
       id: `${Date.now()}`,
-      name: `${shortName} · ${printSizeMm} mm`,
+      name: customStem ? shortName : `${shortName} · ${printSizeMm} mm`,
       payload: effectivePayload.trim(),
       ecc,
       quietZone,
@@ -255,6 +279,7 @@ export default function App() {
       bgColor,
       transparentBg,
       style,
+      fileName: customStem || undefined,
     };
     setProfiles((prev) => [next, ...prev].slice(0, 8));
     showToast('Saved profile to library');
@@ -271,6 +296,7 @@ export default function App() {
     setBgColor(profile.bgColor);
     setTransparentBg(profile.transparentBg);
     setStyle(profile.style ?? DEFAULT_STYLE_CONFIG);
+    setFileName(profile.fileName ?? '');
     showToast(`Loaded "${profile.name}"`);
   };
 
@@ -282,9 +308,13 @@ export default function App() {
   };
 
   const handleDownloadProofSvg = (svgContent: string) => {
+    const customStem = sanitizeFileStem(fileName);
+    const outName = customStem
+      ? `${customStem}-calibration-sheet.svg`
+      : 'microprint-qr-calibration-sheet.svg';
     const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
-    triggerDownload(blob, 'microprint-qr-calibration-sheet.svg');
-    showToast('Downloaded calibration proof sheet SVG');
+    triggerDownload(blob, outName);
+    showToast(`Downloaded ${outName}`);
   };
 
   return (
@@ -502,6 +532,9 @@ export default function App() {
                 onDownloadPng={handleDownloadPng}
                 onCopySvg={handleCopySvg}
                 onSavePreset={handleSaveProfile}
+                fileName={fileName}
+                defaultFileStem={defaultFileStem}
+                onFileNameChange={setFileName}
               />
 
               {/* Saved Profiles Strip */}

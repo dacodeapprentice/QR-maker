@@ -9,6 +9,7 @@ import {
   Ruler,
   ScanLine,
   ShieldAlert,
+  X,
 } from 'lucide-react';
 import { QrErrorResult, QrRenderConfig, QrResult, ReadabilityGrade } from '../lib/qrEngine';
 
@@ -27,6 +28,9 @@ interface InspectionStageProps {
   onDownloadPng: (res: PngResolutionMode) => void;
   onCopySvg: () => void;
   onSavePreset: () => void;
+  fileName: string;
+  defaultFileStem: string;
+  onFileNameChange: (name: string) => void;
 }
 
 function getGradeStyles(grade: ReadabilityGrade) {
@@ -70,6 +74,9 @@ export const InspectionStage: React.FC<InspectionStageProps> = ({
   onDownloadPng,
   onCopySvg,
   onSavePreset,
+  fileName,
+  defaultFileStem,
+  onFileNameChange,
 }) => {
   const [showGrid, setShowGrid] = useState(false);
   const [showQuietGuide, setShowQuietGuide] = useState(true);
@@ -438,6 +445,42 @@ export const InspectionStage: React.FC<InspectionStageProps> = ({
 
       {/* Export Controls */}
       <div className="pt-4 border-t border-[#ECECE8] dark:border-[#24262D] space-y-3">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="export-filename-input"
+              className="text-xs font-medium text-[#62635E] dark:text-[#9A9CA2]"
+            >
+              Export filename
+            </label>
+            <span className="text-[11px] font-mono text-[#767872] dark:text-[#8E9098]">
+              .svg / .png added automatically
+            </span>
+          </div>
+          <div className="relative flex items-center">
+            <input
+              id="export-filename-input"
+              type="text"
+              value={fileName}
+              onChange={(e) => onFileNameChange(e.target.value)}
+              placeholder={defaultFileStem}
+              spellCheck={false}
+              autoComplete="off"
+              className="w-full rounded-lg border border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11] px-3 py-2 pr-8 text-xs font-mono text-[#111214] dark:text-[#F4F4F2] placeholder:text-[#8E908B] focus:outline-none focus:ring-2 focus:ring-[#1E40AF] focus:border-transparent"
+            />
+            {fileName.length > 0 && (
+              <button
+                type="button"
+                aria-label="Reset filename to automatic"
+                onClick={() => onFileNameChange('')}
+                className="absolute right-2 p-1 rounded text-[#767872] hover:text-[#111214] dark:hover:text-[#F4F4F2] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"

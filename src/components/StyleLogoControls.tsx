@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
-import { AlertTriangle, Check, ShieldCheck, Upload, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { AlertTriangle, Check, Crop, ShieldCheck, Upload, X } from 'lucide-react';
+import { LogoCropMode, processUploadedLogoImage } from '../lib/imageCrop';
 import {
   ErrorCorrectionLevel,
   EyeStyle,
@@ -160,6 +161,9 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
   logoEccSafe,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [rawSourceUrl, setRawSourceUrl] = useState<string>('');
+  const [uploadMeta, setUploadMeta] = useState<{ trimmed: boolean; dims: string } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const updateLogo = (patch: Partial<QrStyleConfig['logo']>) => {
     onStyleChange({
@@ -168,19 +172,51 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
     });
   };
 
+  const cropMode: LogoCropMode = style.logo.uploadCropMode ?? 'auto-center';
+
+  const applyCropToSource = async (srcUrl: string, mode: LogoCropMode) => {
+    try {
+      setUploadError(null);
+      const processed = await processUploadedLogoImage(srcUrl, mode);
+      setUploadMeta({
+        trimmed: processed.trimmedMargins,
+        dims: `${processed.sourceWidth}×${processed.sourceHeight}`,
+      });
+      updateLogo({
+        mode: 'upload',
+        uploadCropMode: mode,
+        uploadedDataUrl: processed.dataUrl,
+      });
+    } catch {
+      setUploadError('Could not process that image file. Try PNG, JPG, WebP, or SVG.');
+    }
+  };
+
   const handleFileUpload = (file: File | undefined) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setUploadError('Image exceeds 4 MB limit. Choose a smaller file.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        updateLogo({
-          mode: 'upload',
-          uploadedDataUrl: reader.result,
-        });
+        const srcUrl = reader.result;
+        setRawSourceUrl(srcUrl);
+        void applyCropToSource(srcUrl, cropMode);
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleCropModeSwitch = (nextMode: LogoCropMode) => {
+    if (rawSourceUrl) {
+      void applyCropToSource(rawSourceUrl, nextMode);
+    } else if (style.logo.uploadedDataUrl) {
+      void applyCropToSource(style.logo.uploadedDataUrl, nextMode);
+    } else {
+      updateLogo({ uploadCropMode: nextMode });
+    }
   };
 
   const recommendedEcc: ErrorCorrectionLevel =
@@ -485,39 +521,79 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
             />
 
             {style.logo.uploadedDataUrl ? (
-              <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11]">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={style.logo.uploadedDataUrl}
-                    alt="Uploaded QR center logo"
-                    className="w-10 h-10 rounded-md object-cover border border-[#D8D8D4] dark:border-[#2C2F36] bg-white shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[#111214] dark:text-[#F4F4F2] flex items-center gap-1.5">
-                      <Check className="w-3.5 h-3.5 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
-                      <span>Custom logo embedded</span>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={style.logo.uploadedDataUrl}
+                      alt="Uploaded QR center logo"
+                      className="w-10 h-10 rounded-md object-contain border border-[#D8D8D4] dark:border-[#2C2F36] bg-white shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[#111214] dark:text-[#F4F4F2] flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-[#15803D] dark:text-[#4ADE80]" aria-hidden="true" />
+                        <span>
+                          {uploadMeta?.trimmed
+                            ? 'Margins trimmed & centered (1:1)'
+                            : 'Auto-cropped & centered (1:1)'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-mono text-[#62635E] dark:text-[#9A9CA2] truncate tabular-nums">
+                        {uploadMeta ? `Source ${uploadMeta.dims} → 512×512 centered` : 'Centered 1:1 embed'}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[#62635E] dark:text-[#9A9CA2] truncate">
-                      Included in both Vector SVG and PNG exports
-                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-2.5 py-1.5 rounded-md border border-[#D8D8D4] dark:border-[#2C2F36] text-xs font-medium text-[#111214] dark:text-[#F4F4F2] hover:bg-white dark:hover:bg-[#1D1F25] cursor-pointer whitespace-nowrap"
+                    >
+                      Replace
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Remove uploaded logo"
+                      onClick={() => {
+                        setRawSourceUrl('');
+                        setUploadMeta(null);
+                        setUploadError(null);
+                        updateLogo({ uploadedDataUrl: '' });
+                      }}
+                      className="p-1.5 rounded-md text-[#62635E] hover:text-[#B91C1C] dark:hover:text-[#F87171] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-2.5 py-1.5 rounded-md border border-[#D8D8D4] dark:border-[#2C2F36] text-xs font-medium text-[#111214] dark:text-[#F4F4F2] hover:bg-white dark:hover:bg-[#1D1F25] cursor-pointer whitespace-nowrap"
-                  >
-                    Replace
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Remove uploaded logo"
-                    onClick={() => updateLogo({ uploadedDataUrl: '' })}
-                    className="p-1.5 rounded-md text-[#62635E] hover:text-[#B91C1C] dark:hover:text-[#F87171] cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+
+                {/* Auto-Crop & Centering Mode */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#62635E] dark:text-[#9A9CA2]">
+                    <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Auto-crop mode:</span>
+                  </span>
+                  <div className="inline-flex p-0.5 rounded-md bg-[#EFEFED] dark:bg-[#1D1F25]">
+                    {(
+                      [
+                        { id: 'auto-center', label: 'Trim & Center' },
+                        { id: 'fill-square', label: '1:1 Fill Crop' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleCropModeSwitch(opt.id)}
+                        className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          cropMode === opt.id
+                            ? 'bg-white dark:bg-[#2B2E37] text-[#111214] dark:text-[#F4F4F2] shadow-xs'
+                            : 'text-[#62635E] dark:text-[#9A9CA2] hover:text-[#111214] dark:hover:text-[#F4F4F2]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -531,9 +607,13 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
                   Choose SVG, PNG, or JPG logo
                 </span>
                 <span className="text-[11px] text-[#62635E] dark:text-[#9A9CA2]">
-                  High-contrast marks under 2 MB scan cleanest on paper
+                  Automatically trims margins, crops to 1:1, and centers inside the QR
                 </span>
               </button>
+            )}
+
+            {uploadError && (
+              <p className="text-xs text-[#B91C1C] dark:text-[#F87171]">{uploadError}</p>
             )}
           </div>
         )}

@@ -30,6 +30,7 @@ export interface LogoConfig {
   monogramFgColor: string;
   iconId: PresetLogoIconId;
   uploadedDataUrl: string;
+  uploadCropMode?: 'auto-center' | 'fill-square';
 }
 
 export interface QrStyleConfig {
@@ -127,6 +128,7 @@ export const DEFAULT_LOGO_CONFIG: LogoConfig = {
   monogramFgColor: '#FFFFFF',
   iconId: 'briefcase',
   uploadedDataUrl: '',
+  uploadCropMode: 'auto-center',
 };
 
 export const DEFAULT_STYLE_CONFIG: QrStyleConfig = {
