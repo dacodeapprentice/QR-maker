@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { AlertTriangle, Check, Crop, ShieldCheck, Upload, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, Crop, Search, ShieldCheck, Upload, X } from 'lucide-react';
 import { LogoCropMode, processUploadedLogoImage } from '../lib/imageCrop';
+import { LOGO_ICON_CATEGORIES, LogoIconCategory } from '../lib/websiteIcons';
 import {
   ErrorCorrectionLevel,
   EyeStyle,
@@ -164,6 +165,24 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
   const [rawSourceUrl, setRawSourceUrl] = useState<string>('');
   const [uploadMeta, setUploadMeta] = useState<{ trimmed: boolean; dims: string } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [iconCategory, setIconCategory] = useState<LogoIconCategory | 'all'>('all');
+  const [iconQuery, setIconQuery] = useState('');
+
+  const filteredIcons = useMemo(() => {
+    const q = iconQuery.trim().toLowerCase();
+    return PRESET_LOGO_ICONS.filter((icon) => {
+      if (iconCategory !== 'all' && icon.category !== iconCategory) return false;
+      if (q && !icon.label.toLowerCase().includes(q) && !icon.id.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [iconCategory, iconQuery]);
+
+  const selectedIcon = useMemo(
+    () => PRESET_LOGO_ICONS.find((p) => p.id === style.logo.iconId) ?? PRESET_LOGO_ICONS[0],
+    [style.logo.iconId]
+  );
 
   const updateLogo = (patch: Partial<QrStyleConfig['logo']>) => {
     onStyleChange({
@@ -469,40 +488,147 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
 
         {/* Vector Icon Picker */}
         {style.logo.mode === 'icon' && (
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-            {PRESET_LOGO_ICONS.map((icon) => {
-              const active = style.logo.iconId === icon.id;
-              return (
-                <button
-                  key={icon.id}
-                  type="button"
-                  title={icon.label}
-                  aria-label={`Select ${icon.label} icon`}
-                  onClick={() => updateLogo({ iconId: icon.id })}
-                  className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg border transition-colors cursor-pointer ${
-                    active
-                      ? 'border-[#111214] dark:border-[#F4F4F2] bg-[#111214] dark:bg-[#F4F4F2] text-white dark:text-[#111214]'
-                      : 'border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11] text-[#111214] dark:text-[#F4F4F2] hover:border-[#9A9CA2]'
-                  }`}
-                >
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="relative flex-1">
+                <Search
+                  className="w-3.5 h-3.5 text-[#767872] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={iconQuery}
+                  onChange={(e) => setIconQuery(e.target.value)}
+                  placeholder={`Search ${PRESET_LOGO_ICONS.length} official logos (LinkedIn, GitHub, Figma...)`}
+                  aria-label="Search website logos"
+                  className="w-full rounded-lg border border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11] pl-8 pr-8 py-1.5 text-xs text-[#111214] dark:text-[#F4F4F2] placeholder:text-[#8E908B] focus:outline-none focus:ring-2 focus:ring-[#1E40AF]"
+                />
+                {iconQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setIconQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[#767872] hover:text-[#111214] dark:hover:text-[#F4F4F2] cursor-pointer"
                   >
-                    {icon.paths.map((d, i) => (
-                      <path key={i} d={d} />
-                    ))}
-                  </svg>
-                  <span className="text-[10px] font-medium truncate max-w-full">{icon.label}</span>
-                </button>
-              );
-            })}
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {selectedIcon.brandHex && (
+                <label className="inline-flex items-center gap-1.5 text-xs text-[#4A4B47] dark:text-[#C4C6CC] cursor-pointer select-none whitespace-nowrap shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={style.logo.iconUseBrandColor !== false}
+                    onChange={(e) => updateLogo({ iconUseBrandColor: e.target.checked })}
+                    className="rounded border-[#D8D8D4] accent-[#111214] dark:accent-[#F4F4F2]"
+                  />
+                  <span
+                    className="w-2.5 h-2.5 rounded-xs border border-black/15 inline-block"
+                    style={{ backgroundColor: selectedIcon.brandHex }}
+                    aria-hidden="true"
+                  />
+                  <span>Original color</span>
+                  <span className="font-mono text-[11px] text-[#767872] dark:text-[#8E9098]">
+                    {selectedIcon.brandHex}
+                  </span>
+                </label>
+              )}
+            </div>
+
+            {/* Category Filter */}
+            <div className="flex flex-wrap items-center gap-1">
+              {LOGO_ICON_CATEGORIES.map((cat) => {
+                const active = iconCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setIconCategory(cat.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-[#111214] dark:bg-[#F4F4F2] text-white dark:text-[#111214]'
+                        : 'bg-[#F2F2EF] dark:bg-[#1D1F25] text-[#62635E] dark:text-[#9A9CA2] hover:text-[#111214] dark:hover:text-[#F4F4F2]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredIcons.length === 0 ? (
+              <div className="py-6 text-center rounded-lg border border-dashed border-[#D8D8D4] dark:border-[#2C2F36] text-xs text-[#62635E] dark:text-[#9A9CA2]">
+                No matching website logos. Try another name or upload your own SVG/PNG.
+              </div>
+            ) : (
+              <div className="max-h-[244px] overflow-y-auto pr-1 grid grid-cols-4 sm:grid-cols-6 gap-2">
+                {filteredIcons.map((icon) => {
+                  const active = style.logo.iconId === icon.id;
+                  const showBrandColor =
+                    style.logo.iconUseBrandColor !== false && Boolean(icon.brandHex);
+                  const isBrightYellow =
+                    icon.brandHex === '#FFFC00' ||
+                    icon.brandHex === '#FFDD00' ||
+                    icon.brandHex === '#FFD21E' ||
+                    icon.brandHex === '#F5C518';
+                  return (
+                    <button
+                      key={icon.id}
+                      type="button"
+                      title={icon.brandHex ? `${icon.label} (${icon.brandHex})` : icon.label}
+                      aria-label={`Select ${icon.label} logo`}
+                      onClick={() => updateLogo({ iconId: icon.id })}
+                      className={`flex flex-col items-center justify-center gap-1.5 py-2 px-1.5 rounded-lg border transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#1E40AF] dark:border-[#60A5FA] bg-[#EFF6FF] dark:bg-[#172554]/45 text-[#111214] dark:text-[#F4F4F2] ring-1 ring-[#1E40AF] dark:ring-[#60A5FA]'
+                          : 'border-[#D8D8D4] dark:border-[#2C2F36] bg-[#FAF9F6] dark:bg-[#0D0E11] text-[#111214] dark:text-[#F4F4F2] hover:border-[#9A9CA2]'
+                      }`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded flex items-center justify-center shrink-0 ${
+                          showBrandColor ? 'bg-white border border-black/8' : ''
+                        }`}
+                      >
+                        {icon.kind === 'fill' ? (
+                          <svg
+                            className="w-4 h-4 shrink-0"
+                            viewBox={icon.viewBox}
+                            fill={showBrandColor ? icon.brandHex : 'currentColor'}
+                            stroke={showBrandColor && isBrightYellow ? '#111214' : 'none'}
+                            strokeWidth={showBrandColor && isBrightYellow ? 0.9 : 0}
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            {icon.paths.map((d, i) => (
+                              <path key={i} d={d} />
+                            ))}
+                          </svg>
+                        ) : (
+                          <svg
+                            className="w-4 h-4 shrink-0"
+                            viewBox={icon.viewBox}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            {icon.paths.map((d, i) => (
+                              <path key={i} d={d} />
+                            ))}
+                          </svg>
+                        )}
+                      </span>
+                      <span className="text-[10px] font-medium truncate max-w-full">
+                        {icon.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -576,7 +702,7 @@ export const StyleLogoControls: React.FC<StyleLogoControlsProps> = ({
                   <div className="inline-flex p-0.5 rounded-md bg-[#EFEFED] dark:bg-[#1D1F25]">
                     {(
                       [
-                        { id: 'auto-center', label: 'Trim & Center' },
+                        { id: 'auto-center', label: 'Fit All · Center' },
                         { id: 'fill-square', label: '1:1 Fill Crop' },
                       ] as const
                     ).map((opt) => (

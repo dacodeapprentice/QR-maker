@@ -1,5 +1,7 @@
 import qrcode from 'qrcode-generator';
+import { PRESET_LOGO_ICONS } from './websiteIcons';
 
+export { PRESET_LOGO_ICONS };
 export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 export type PayloadMode = 'url' | 'vcard' | 'wifi' | 'email' | 'text';
 export type EncodingType = 'Numeric' | 'Alphanumeric' | 'Byte';
@@ -9,15 +11,7 @@ export type ModuleShape = 'square' | 'rounded' | 'dots' | 'diamond' | 'bars-v' |
 export type EyeStyle = 'square' | 'rounded' | 'circle' | 'leaf';
 export type LogoMode = 'none' | 'monogram' | 'icon' | 'upload';
 export type LogoFrameShape = 'square' | 'rounded' | 'circle';
-export type PresetLogoIconId =
-  | 'briefcase'
-  | 'globe'
-  | 'mail'
-  | 'camera'
-  | 'code'
-  | 'compass'
-  | 'sparkles'
-  | 'layers';
+export type PresetLogoIconId = string;
 
 export interface LogoConfig {
   mode: LogoMode;
@@ -29,6 +23,7 @@ export interface LogoConfig {
   monogramBgColor: string;
   monogramFgColor: string;
   iconId: PresetLogoIconId;
+  iconUseBrandColor?: boolean;
   uploadedDataUrl: string;
   uploadCropMode?: 'auto-center' | 'fill-square';
 }
@@ -126,7 +121,8 @@ export const DEFAULT_LOGO_CONFIG: LogoConfig = {
   monogramText: 'SM',
   monogramBgColor: '#111214',
   monogramFgColor: '#FFFFFF',
-  iconId: 'briefcase',
+  iconId: 'linkedin',
+  iconUseBrandColor: true,
   uploadedDataUrl: '',
   uploadCropMode: 'auto-center',
 };
@@ -144,72 +140,6 @@ const ECC_RECOVERY_PCT: Record<ErrorCorrectionLevel, number> = {
   Q: 25,
   H: 30,
 };
-
-// Clean single-color 24x24 Lucide-aligned vector paths for crisp SVG logo embedding
-export const PRESET_LOGO_ICONS: Array<{ id: PresetLogoIconId; label: string; paths: string[] }> = [
-  {
-    id: 'briefcase',
-    label: 'Portfolio',
-    paths: [
-      'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16',
-      'M2 6h20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
-    ],
-  },
-  {
-    id: 'globe',
-    label: 'Web',
-    paths: [
-      'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
-      'M2 12h20',
-      'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20z',
-    ],
-  },
-  {
-    id: 'mail',
-    label: 'Email',
-    paths: [
-      'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
-      'M22 6l-10 7L2 6',
-    ],
-  },
-  {
-    id: 'camera',
-    label: 'Photo',
-    paths: [
-      'M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z',
-      'M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-    ],
-  },
-  {
-    id: 'code',
-    label: 'Code',
-    paths: ['M16 18l6-6-6-6', 'M8 6l-6 6 6 6'],
-  },
-  {
-    id: 'compass',
-    label: 'Studio',
-    paths: [
-      'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
-      'M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z',
-    ],
-  },
-  {
-    id: 'sparkles',
-    label: 'Creative',
-    paths: [
-      'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z',
-    ],
-  },
-  {
-    id: 'layers',
-    label: 'Design',
-    paths: [
-      'M12 2L2 7l10 5 10-5-10-5z',
-      'M2 17l10 5 10-5',
-      'M2 12l10 5 10-5',
-    ],
-  },
-];
 
 const ALPHANUMERIC_REGEX = /^[0-9A-Z $%*+\-./:]+$/;
 const NUMERIC_REGEX = /^[0-9]+$/;
@@ -650,36 +580,54 @@ function buildCenterLogoSvg(
     );
   } else if (logo.mode === 'icon') {
     const preset = PRESET_LOGO_ICONS.find((p) => p.id === logo.iconId) ?? PRESET_LOGO_ICONS[0];
-    const innerPad = logoUnits * 0.2;
+    const innerPad = logo.showBorder
+      ? logoUnits * (logo.frameShape === 'circle' ? 0.2 : 0.16)
+      : logoUnits * (preset.kind === 'fill' ? 0.04 : 0.06);
     const iconBox = logoUnits - innerPad * 2;
-    const scale = iconBox / 24;
     const ix = x + innerPad;
     const iy = y + innerPad;
+    const useBrand = logo.iconUseBrandColor !== false;
+    const iconInk = useBrand && preset.brandHex ? preset.brandHex : fgColor;
+    const needsOutline =
+      preset.kind === 'fill' &&
+      useBrand &&
+      Boolean(preset.brandHex) &&
+      relativeLuminance(hexToRgb(iconInk)) > 0.72;
     const pathsMarkup = preset.paths
-      .map(
-        (d) =>
-          `<path d="${d}" fill="none" stroke="${fgColor}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`
+      .map((d) =>
+        preset.kind === 'fill'
+          ? `<path d="${d}" fill="${iconInk}"${needsOutline ? ' stroke="#111214" stroke-width="0.9" stroke-linejoin="round"' : ''}/>`
+          : `<path d="${d}" fill="none" stroke="${iconInk}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
       )
       .join('');
     elements.push(
-      `<g transform="translate(${fmt(ix)},${fmt(iy)}) scale(${fmt(scale)})">${pathsMarkup}</g>`
+      `<svg x="${fmt(ix)}" y="${fmt(iy)}" width="${fmt(iconBox)}" height="${fmt(iconBox)}" viewBox="${preset.viewBox}" preserveAspectRatio="xMidYMid meet">${pathsMarkup}</svg>`
     );
   } else if (logo.mode === 'upload' && logo.uploadedDataUrl) {
-    const innerPad = logo.showBorder ? logoUnits * 0.14 : 0;
+    const isFillCrop = logo.uploadCropMode === 'fill-square';
+    const innerPad = logo.showBorder
+      ? logoUnits * (logo.frameShape === 'circle' ? 0.18 : 0.12)
+      : 0;
     const imgSize = logoUnits - innerPad * 2;
     const imgX = x + innerPad;
     const imgY = y + innerPad;
-    const clipId = `qr-logo-clip-${logo.frameShape}-${Math.round(sizeMmSeed * 10)}-${trimSeed}`;
-    const clipElem =
-      logo.frameShape === 'circle'
-        ? `<clipPath id="${clipId}"><circle cx="${fmt(center)}" cy="${fmt(center)}" r="${fmt(imgSize / 2)}"/></clipPath>`
-        : logo.frameShape === 'rounded'
-          ? `<clipPath id="${clipId}"><rect x="${fmt(imgX)}" y="${fmt(imgY)}" width="${fmt(imgSize)}" height="${fmt(imgSize)}" rx="${fmt(imgSize * 0.18)}"/></clipPath>`
-          : '';
-    if (clipElem) elements.push(`<defs>${clipElem}</defs>`);
-    const clipAttr = clipElem ? ` clip-path="url(#${clipId})"` : '';
+
+    // Only clip corners when user explicitly selects 1:1 Fill Crop;
+    // in Fit & Center (auto-center), preserve the entire logo without cropping.
+    let clipAttr = '';
+    if (isFillCrop && logo.frameShape !== 'square') {
+      const clipId = `qr-logo-clip-${logo.frameShape}-${Math.round(sizeMmSeed * 10)}-${trimSeed}`;
+      const clipElem =
+        logo.frameShape === 'circle'
+          ? `<clipPath id="${clipId}"><circle cx="${fmt(center)}" cy="${fmt(center)}" r="${fmt(imgSize / 2)}"/></clipPath>`
+          : `<clipPath id="${clipId}"><rect x="${fmt(imgX)}" y="${fmt(imgY)}" width="${fmt(imgSize)}" height="${fmt(imgSize)}" rx="${fmt(imgSize * 0.18)}"/></clipPath>`;
+      elements.push(`<defs>${clipElem}</defs>`);
+      clipAttr = ` clip-path="url(#${clipId})"`;
+    }
+
+    const aspect = isFillCrop ? 'xMidYMid slice' : 'xMidYMid meet';
     elements.push(
-      `<image href="${escapeXml(logo.uploadedDataUrl)}" x="${fmt(imgX)}" y="${fmt(imgY)}" width="${fmt(imgSize)}" height="${fmt(imgSize)}" preserveAspectRatio="xMidYMid slice"${clipAttr}/>`
+      `<image href="${escapeXml(logo.uploadedDataUrl)}" x="${fmt(imgX)}" y="${fmt(imgY)}" width="${fmt(imgSize)}" height="${fmt(imgSize)}" preserveAspectRatio="${aspect}"${clipAttr}/>`
     );
   }
 
