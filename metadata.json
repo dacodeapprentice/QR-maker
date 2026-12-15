@@ -1,0 +1,6 @@
+{
+  "name": "MicroPrint QR Studio",
+  "description": "Precision QR code generator engineered for ultra-small paper print footprints, ink-bleed compensation, and millimeter-accurate vector exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
